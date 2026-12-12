@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gemini Tailscale MCP</title>
+  <link rel="stylesheet" href="popup.css">
+  <script src="popup.js" defer></script>
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <defs>
+              <clipPath id="brand-clip">
+                <rect width="32" height="32" rx="8"/>
+              </clipPath>
+              <linearGradient id="ts-bg" x1="0" y1="0" x2="0" y2="32" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#1e222d"/>
+                <stop offset="1" stop-color="#2a2f3d"/>
+              </linearGradient>
+              <linearGradient id="gm-bg" x1="16" y1="0" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+                <stop offset="0" stop-color="#1b6ef3"/>
+                <stop offset="0.55" stop-color="#4169f5"/>
+                <stop offset="1" stop-color="#8b5cf6"/>
+              </linearGradient>
+            </defs>
+            <g clip-path="url(#brand-clip)">
+              <rect x="0" y="0" width="16" height="32" fill="url(#ts-bg)"/>
+              <rect x="16" y="0" width="16" height="32" fill="url(#gm-bg)"/>
+              <line x1="16" y1="0" x2="16" y2="32" stroke="#ffffff" stroke-opacity="0.24" stroke-width="0.8"/>
+              <!-- Left: Tailscale 3x3 dots -->
+              <circle cx="4.8" cy="12.2" r="1.25" fill="#94a3b8" fill-opacity="0.52"/>
+              <circle cx="8.5" cy="12.2" r="1.25" fill="#94a3b8" fill-opacity="0.52"/>
+              <circle cx="12.2" cy="12.2" r="1.25" fill="#94a3b8" fill-opacity="0.52"/>
+              <circle cx="4.8" cy="16" r="1.25" fill="#ffffff"/>
+              <circle cx="8.5" cy="16" r="1.25" fill="#ffffff"/>
+              <circle cx="12.2" cy="16" r="1.25" fill="#ffffff"/>
+              <circle cx="4.8" cy="19.8" r="1.25" fill="#94a3b8" fill-opacity="0.52"/>
+              <circle cx="8.5" cy="19.8" r="1.25" fill="#ffffff"/>
+              <circle cx="12.2" cy="19.8" r="1.25" fill="#94a3b8" fill-opacity="0.52"/>
+              <!-- Right: Gemini 4-point star -->
+              <path d="M23.6 10.2C23.9 13.7 25.7 15.6 29.2 16C25.7 16.4 23.9 18.3 23.6 21.8C23.3 18.3 21.5 16.4 18 16C21.5 15.6 23.3 13.7 23.6 10.2Z" fill="#ffffff"/>
+            </g>
+            <rect x="0.4" y="0.4" width="31.2" height="31.2" rx="7.6" stroke="#ffffff" stroke-opacity="0.18" stroke-width="0.8"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Gemini Tailscale MCP</h1>
+          <p class="subtitle">本机文件服务与公网入口</p>
+        </div>
+      </div>
+      <button id="status" class="icon-btn" type="button" title="刷新状态" aria-label="刷新状态">
+        <svg class="icon-refresh" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+          <polyline points="21 3 21 9 15 9"/>
+        </svg>
+      </button>
+    </header>
+
+    <section class="card approval-card" aria-labelledby="approval-title">
+      <div class="card-header">
+        <div class="card-title">
+          <h2 id="approval-title">待审批</h2>
+          <span id="approval-count" class="badge" aria-live="polite">…</span>
+        </div>
+        <button id="approval-refresh" class="btn btn-accent-outline" type="button">刷新列表</button>
+      </div>
+      <p class="hint">Gemini网页先允许一次，再在这里审批</p>
+      <div id="approval-list"></div>
+      <p id="approval-state" class="message" role="status">正在读取待审批请求…</p>
+      <p id="approval-result" class="message" role="status"></p>
+    </section>
+
+    <section class="card status-card" aria-label="运行状态" aria-live="polite">
+      <div class="status-grid">
+        <div id="running-card" class="status-tile" data-state="unknown">
+          <span class="status-label">文件服务</span>
+          <span class="status-value">
+            <span class="dot" aria-hidden="true"></span>
+            <span id="running">未知</span>
+          </span>
+        </div>
+        <div id="funnel-card" class="status-tile" data-state="unknown">
+          <span class="status-label">Funnel 公网</span>
+          <span class="status-value">
+            <span class="dot" aria-hidden="true"></span>
+            <span id="funnel">未知</span>
+          </span>
+        </div>
+      </div>
+
+      <dl class="meta-list">
+        <div class="meta-row">
+          <dt>共享目录</dt>
+          <dd id="active-root" class="mono">未知</dd>
+        </div>
+        <div class="meta-row">
+          <dt>文件权限</dt>
+          <dd><span id="active-write" class="badge" data-write="unknown">未知</span></dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="card" aria-label="服务控制">
+      <form id="service-form" novalidate>
+        <div class="field">
+          <label class="field-label" for="root">启动目录</label>
+          <div class="input-wrap">
+            <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 7a2 2 0 0 1 2-2h4.6a2 2 0 0 1 1.4.58l1.42 1.42a2 2 0 0 0 1.41.58H19a2 2 0 0 1 2 2v8.42a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/>
+            </svg>
+            <input id="root" class="input input-with-icon mono" type="text" placeholder="如 I:\GeminiFiles" required spellcheck="false" autocomplete="off">
+          </div>
+        </div>
+
+        <label class="toggle-row toggle-write" for="write" title="开启后 Gemini 可在共享目录内创建、编辑、复制或移动文件">
+          <span class="toggle-label">启动时允许写入</span>
+          <span class="switch">
+            <input id="write" type="checkbox">
+            <span class="switch-track" aria-hidden="true"></span>
+          </span>
+        </label>
+
+        <div class="actions">
+          <button id="start" class="btn btn-primary" type="submit">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M8 5.14v13.72a1 1 0 0 0 1.53.85l10.6-6.86a1 1 0 0 0 0-1.7L9.53 4.29A1 1 0 0 0 8 5.14z"/>
+            </svg>
+            <span>启动服务</span>
+          </button>
+          <button id="stop" class="btn btn-danger" type="button">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <rect x="6" y="6" width="12" height="12" rx="2"/>
+            </svg>
+            <span>停止服务</span>
+          </button>
+          <button id="funnel_on" class="btn btn-secondary" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"/>
+              <path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/>
+            </svg>
+            <span>开启 Funnel</span>
+          </button>
+          <button id="funnel_off" class="btn btn-secondary" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"/>
+              <path d="M4.9 4.9l14.2 14.2"/>
+            </svg>
+            <span>关闭 Funnel</span>
+          </button>
+          <button id="copy_url" class="btn btn-accent-outline btn-full" type="button">
+            <svg class="icon-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="11" height="11" rx="2"/>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+            </svg>
+            <svg class="icon-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12"/>
+            </svg>
+            <span id="copy-url-label">复制连接地址</span>
+          </button>
+        </div>
+      </form>
+      <p id="host-message" class="message" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card" aria-label="网页自动确认">
+      <div class="card-header">
+        <div class="card-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l7 3v5c0 4.5-3 8.4-7 10-4-1.6-7-5.5-7-10V6l7-3z"/>
+            <polyline points="9 12 11 14 15 10"/>
+          </svg>
+          <h2>Gemini 网页自动确认</h2>
+        </div>
+        <span id="consent-badge" class="badge" data-consent="off">已关闭</span>
+      </div>
+
+      <form id="consent-form" novalidate>
+        <div class="field">
+          <label class="field-label" for="connector">自定义连接的确切名称</label>
+          <input id="connector" class="input" type="text" placeholder="区分大小写，需使用唯一名称" autocomplete="off" spellcheck="false">
+        </div>
+
+        <label class="toggle-row" for="auto">
+          <span class="toggle-label">自动点击「允许一次」</span>
+          <span class="switch">
+            <input id="auto" type="checkbox">
+            <span class="switch-track" aria-hidden="true"></span>
+          </span>
+        </label>
+
+        <p class="hint">来源、已知文件工具和按钮均可确认时才会自动点击，其他情况在网页手动确认。</p>
+        <button id="save-consent" class="btn btn-secondary btn-full" type="submit" disabled>保存网页设置</button>
+        <p id="consent-message" class="message" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+  </div>
+</body>
+</html>

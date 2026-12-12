@@ -1,0 +1,29 @@
+# Python and local tooling
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+
+# Native Messaging outputs and local runtime state
+/native/host.exe
+/native/com.gemini_tailscale.mcp.*.json
+/shared/
+.mcp-recycle/
+.mcp-stage-*
+endpoint.key
+command-approval.key
+command-rules.json
+.env
+.env.*
+*.log
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
